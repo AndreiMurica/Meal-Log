@@ -1,0 +1,215 @@
+package com.example.mc_prototype
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
+
+/**
+ * One ingredient row of the form, exactly as typed (numbers are still text).
+ *
+ * `@Serializable` so the row list can be saved as the draft. The error fields are `@Transient`:
+ * they are not part of the draft and come back as null after process death.
+ */
+@Serializable
+data class IngredientItemState(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val caloriesPer100g: String = "",
+    val proteinPer100g: String = "",
+    val amountGrams: String = "",
+    @Transient val nameError: String? = null,
+    @Transient val caloriesError: String? = null,
+    @Transient val proteinError: String? = null,
+    @Transient val amountError: String? = null,
+)
+
+/** Everything the Add Recipe screen draws. Immutable: every change makes a new copy. */
+data class AddRecipeUiState(
+    val title: String = "",
+    val photoUri: String? = null,
+    val ingredients: List<IngredientItemState> = listOf(IngredientItemState()),
+    val titleError: String? = null,
+    val imageError: String? = null,
+    val ingredientsGeneralError: String? = null,
+) {
+    /** Derived from [ingredients], not stored, so it can never disagree with the list. */
+    val canRemoveIngredient: Boolean get() = ingredients.size > 1
+}
+
+/**
+ * Holds the Add Recipe form state and validation.
+ *
+ * The draft (title, photo, ingredient rows) is written to [SavedStateHandle] on every change.
+ * The ViewModel object itself already survives rotation; the handle is what makes the draft
+ * also survive process death, because Android saves it in the activity's saved state.
+ */
+class AddRecipeViewModel(
+    private val savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(restoreDraft())
+    val uiState: StateFlow<AddRecipeUiState> = _uiState.asStateFlow()
+
+    fun onTitleChange(title: String) = updateState {
+        it.copy(
+            title = title,
+            titleError = if (title.isNotBlank()) null else it.titleError,
+        )
+    }
+
+    /** Receives the picked photo as a plain String, so the ViewModel never sees an Android Uri. */
+    fun onPhotoPicked(photoUri: String) = updateState {
+        it.copy(photoUri = photoUri, imageError = null)
+    }
+
+    fun onIngredientChange(index: Int, item: IngredientItemState) = updateState {
+        it.copy(ingredients = it.ingredients.mapIndexed { i, old -> if (i == index) item else old })
+    }
+
+    fun addIngredient() = updateState {
+        it.copy(
+            ingredients = it.ingredients + IngredientItemState(),
+            ingredientsGeneralError = null,
+        )
+    }
+
+    fun removeIngredient(index: Int) = updateState {
+        it.copy(ingredients = it.ingredients.filterIndexed { i, _ -> i != index })
+    }
+
+    /**
+     * Validates the form. Shows the errors and returns null if something is wrong,
+     * otherwise returns the finished [Recipe] for the caller to store.
+     */
+    fun save(): Recipe? {
+        val state = _uiState.value
+        var isValid = true
+
+        // 1. Title validation
+        val titleError = if (state.title.isBlank()) {
+            isValid = false
+            "Recipe title cannot be blank"
+        } else null
+
+        // 2. Photo validation
+        val imageError = if (state.photoUri == null) {
+            isValid = false
+            "Please select a photo of the ingredients"
+        } else null
+
+        // 3. Ingredients validation
+        val ingredientsGeneralError = if (state.ingredients.isEmpty()) {
+            isValid = false
+            "At least one ingredient is required"
+        } else null
+
+        val updatedIngredients = state.ingredients.map { item ->
+            var itemValid = true
+
+            val nameErr = if (item.name.isBlank()) {
+                itemValid = false
+                "Ingredient name is required"
+            } else null
+
+            val calVal = item.caloriesPer100g.toDoubleOrNull()
+            val calErr = if (item.caloriesPer100g.isBlank()) {
+                itemValid = false
+                "Calories required"
+            } else if ((calVal == null) || (calVal < 0.0)) {
+                itemValid = false
+                "Must be a valid number ≥ 0"
+            } else null
+
+            val protVal = item.proteinPer100g.toDoubleOrNull()
+            val protErr = if (item.proteinPer100g.isBlank()) {
+                itemValid = false
+                "Protein required"
+            } else if ((protVal == null) || (protVal < 0.0)) {
+                itemValid = false
+                "Must be a valid number ≥ 0"
+            } else null
+
+            val amtVal = item.amountGrams.toDoubleOrNull()
+            val amtErr = if (item.amountGrams.isBlank()) {
+                itemValid = false
+                "Amount required"
+            } else if ((amtVal == null) || (amtVal <= 0.0)) {
+                itemValid = false
+                "Must be a valid amount > 0"
+            } else null
+
+            if (!itemValid) {
+                isValid = false
+            }
+
+            item.copy(
+                nameError = nameErr,
+                caloriesError = calErr,
+                proteinError = protErr,
+                amountError = amtErr,
+            )
+        }
+
+        updateState {
+            it.copy(
+                titleError = titleError,
+                imageError = imageError,
+                ingredientsGeneralError = ingredientsGeneralError,
+                ingredients = updatedIngredients,
+            )
+        }
+
+        if (!isValid) return null
+
+        return Recipe(
+            title = state.title.trim(),
+            photoUri = state.photoUri!!, // checked above: imageError is null only if photoUri != null
+            ingredients = updatedIngredients.map { item ->
+                Ingredient(
+                    name = item.name.trim(),
+                    caloriesPer100g = item.caloriesPer100g.toDouble(),
+                    proteinPer100g = item.proteinPer100g.toDouble(),
+                    amountGrams = item.amountGrams.toDouble(),
+                )
+            },
+        )
+    }
+
+    /** The only place that changes the state, so the draft can never be forgotten. */
+    private fun updateState(transform: (AddRecipeUiState) -> AddRecipeUiState) {
+        _uiState.update(transform)
+        saveDraft(_uiState.value)
+    }
+
+    private fun saveDraft(state: AddRecipeUiState) {
+        savedStateHandle[KEY_TITLE] = state.title
+        savedStateHandle[KEY_PHOTO_URI] = state.photoUri
+        savedStateHandle[KEY_INGREDIENTS] = Json.encodeToString(state.ingredients)
+    }
+
+    private fun restoreDraft(): AddRecipeUiState {
+        val ingredientsJson: String? = savedStateHandle[KEY_INGREDIENTS]
+        return AddRecipeUiState(
+            title = savedStateHandle[KEY_TITLE] ?: "",
+            photoUri = savedStateHandle[KEY_PHOTO_URI],
+            ingredients = ingredientsJson
+                ?.let { Json.decodeFromString<List<IngredientItemState>>(it) }
+                ?: listOf(IngredientItemState()),
+        )
+    }
+
+    private companion object {
+        const val KEY_TITLE = "draft_title"
+        const val KEY_PHOTO_URI = "draft_photo_uri"
+        const val KEY_INGREDIENTS = "draft_ingredients"
+    }
+}
