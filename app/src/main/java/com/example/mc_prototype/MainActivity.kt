@@ -34,26 +34,26 @@ fun AppNavigation(
 
     NavHost(
         navController = navController,
-        startDestination = "home",
+        startDestination = Home,
     ) {
-        composable("home") {
+        composable<Home> {
             HomeScreen(
-                onNavigateToAddRecipe = { navController.navigate("add_recipe") },
-                onNavigateToMyRecipes = { navController.navigate("my_recipes") },
+                onNavigateToAddRecipe = { navController.navigate(AddRecipe) },
+                onNavigateToMyRecipes = { navController.navigate(MyRecipes) },
             )
         }
-        composable("add_recipe") {
+        composable<AddRecipe> {
             AddRecipeScreen(
                 onBack = { navController.popBackStack() },
                 onRecipeSaved = { newRecipe ->
                     recipeViewModel.addRecipe(newRecipe)
-                    navController.navigate("my_recipes") {
-                        popUpTo("add_recipe") { inclusive = true }
+                    navController.navigate(MyRecipes) {
+                        popUpTo<AddRecipe> { inclusive = true }
                     }
                 },
             )
         }
-        composable("my_recipes") {
+        composable<MyRecipes> {
             MyRecipesScreen(
                 recipes = recipes,
                 onBack = { navController.popBackStack() },
