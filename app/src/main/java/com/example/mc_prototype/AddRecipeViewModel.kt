@@ -2,15 +2,20 @@ package com.example.mc_prototype
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -40,9 +45,18 @@ data class AddRecipeUiState(
     val titleError: String? = null,
     val imageError: String? = null,
     val ingredientsGeneralError: String? = null,
+    // Nutrition lookup. Not part of the draft: a request in flight dies with the process anyway.
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
+    /** Row of the current or last failed lookup. Stored by id, not index: rows can be removed meanwhile. */
+    val lookupRowId: String? = null,
 ) {
     /** Derived from [ingredients], not stored, so it can never disagree with the list. */
     val canRemoveIngredient: Boolean get() = ingredients.size > 1
+
+    fun isLookingUp(rowId: String): Boolean = isLoading && lookupRowId == rowId
+
+    fun lookupErrorFor(rowId: String): String? = if (lookupRowId == rowId) errorMessage else null
 }
 
 /**
@@ -54,6 +68,7 @@ data class AddRecipeUiState(
  */
 class AddRecipeViewModel(
     private val savedStateHandle: SavedStateHandle,
+    private val nutritionDataSource: NutritionRemoteDataSource,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(restoreDraft())
@@ -85,6 +100,64 @@ class AddRecipeViewModel(
     fun removeIngredient(index: Int) = updateState {
         it.copy(ingredients = it.ingredients.filterIndexed { i, _ -> i != index })
     }
+
+    /** Fills kcal and protein of row [index] from USDA, looked up by the row's name. */
+    fun lookUpNutrition(index: Int) {
+        val rowId = _uiState.value.ingredients.getOrNull(index)?.id ?: return
+        lookUp(rowId)
+    }
+
+    /** Repeats the last lookup that failed with an error. */
+    fun retryLookup() {
+        _uiState.value.lookupRowId?.let { lookUp(it) }
+    }
+
+    private fun lookUp(rowId: String) {
+        val state = _uiState.value
+        if (state.isLoading) return // one lookup at a time
+        val name = state.ingredients.firstOrNull { it.id == rowId }?.name?.trim() ?: return
+        if (name.isEmpty()) {
+            updateRow(rowId) { it.copy(nameError = "Enter a name to look it up") }
+            return
+        }
+
+        updateState { it.copy(isLoading = true, errorMessage = null, lookupRowId = rowId) }
+        // viewModelScope: the request is cancelled if the user leaves the screen. Retrofit's
+        // suspend call runs off the main thread, so the UI never waits on the network.
+        viewModelScope.launch {
+            try {
+                val nutrients = nutritionDataSource.lookup(name)
+                updateState { it.copy(isLoading = false, lookupRowId = null) }
+                if (nutrients == null) {
+                    // "Not found" is not an error with a Retry: the same name would fail again.
+                    updateRow(rowId) { it.copy(nameError = "No USDA match for \"$name\"") }
+                } else {
+                    updateRow(rowId) {
+                        it.copy(
+                            caloriesPer100g = nutrients.caloriesPer100g.toInputText(),
+                            proteinPer100g = nutrients.proteinPer100g.toInputText(),
+                            caloriesError = null,
+                            proteinError = null,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e // the screen was left: not an error to show
+            } catch (e: Exception) {
+                val message = if (e is IOException) {
+                    "Couldn't reach USDA. Check your internet connection."
+                } else {
+                    "Nutrition lookup failed (${e.message?.trim() ?: "unknown error"})"
+                }
+                updateState { it.copy(isLoading = false, errorMessage = message) }
+            }
+        }
+    }
+
+    private fun updateRow(rowId: String, transform: (IngredientItemState) -> IngredientItemState) =
+        updateState { state ->
+            state.copy(ingredients = state.ingredients.map { if (it.id == rowId) transform(it) else it })
+        }
 
     /**
      * Validates the form. Shows the errors and returns null if something is wrong,
@@ -206,6 +279,10 @@ class AddRecipeViewModel(
                 ?: listOf(IngredientItemState()),
         )
     }
+
+    /** 302.0 -> "302", 12.9 -> "12.9", so the filled fields look like typed input. */
+    private fun Double.toInputText(): String =
+        if (this % 1.0 == 0.0) toLong().toString() else toString()
 
     private companion object {
         const val KEY_TITLE = "draft_title"
