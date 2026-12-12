@@ -1,6 +1,5 @@
 package com.example.mc_prototype
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,148 +38,65 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import java.util.UUID
 
-data class IngredientItemState(
-    val id: String = UUID.randomUUID().toString(),
-    val name: String = "",
-    val caloriesPer100g: String = "",
-    val proteinPer100g: String = "",
-    val amountGrams: String = "",
-    val nameError: String? = null,
-    val caloriesError: String? = null,
-    val proteinError: String? = null,
-    val amountError: String? = null,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Stateful entry point for the Add Recipe destination: gets the ViewModel, collects its state
+ * and owns the photo picker (it needs the Activity). Everything it draws is in [AddRecipeScreen].
+ */
 @Composable
-fun AddRecipeScreen(
+fun AddRecipeRoute(
     onBack: () -> Unit,
     onRecipeSaved: (Recipe) -> Unit,
+    viewModel: AddRecipeViewModel = viewModel(),
 ) {
-    var title by remember { mutableStateOf("") }
-    var titleError by remember { mutableStateOf<String?>(null) }
-
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var imageError by remember { mutableStateOf<String?>(null) }
-
-    var ingredients by remember {
-        mutableStateOf(listOf(IngredientItemState()))
-    }
-    var ingredientsGeneralError by remember { mutableStateOf<String?>(null) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? ->
+    ) { uri ->
         if (uri != null) {
-            selectedImageUri = uri
-            imageError = null
+            viewModel.onPhotoPicked(uri.toString())
         }
     }
 
-    fun validateAndSave() {
-        var isValid = true
-
-        // 1. Title validation
-        if (title.isBlank()) {
-            titleError = "Recipe title cannot be blank"
-            isValid = false
-        } else {
-            titleError = null
-        }
-
-        // 2. Photo validation
-        if (selectedImageUri == null) {
-            imageError = "Please select a photo of the ingredients"
-            isValid = false
-        } else {
-            imageError = null
-        }
-
-        // 3. Ingredients validation
-        if (ingredients.isEmpty()) {
-            ingredientsGeneralError = "At least one ingredient is required"
-            isValid = false
-        } else {
-            ingredientsGeneralError = null
-        }
-
-        val updatedIngredients = ingredients.map { item ->
-            var itemValid = true
-
-            val nameErr = if (item.name.isBlank()) {
-                itemValid = false
-                "Ingredient name is required"
-            } else null
-
-            val calVal = item.caloriesPer100g.toDoubleOrNull()
-            val calErr = if (item.caloriesPer100g.isBlank()) {
-                itemValid = false
-                "Calories required"
-            } else if ((calVal == null) || (calVal < 0.0)) {
-                itemValid = false
-                "Must be a valid number ≥ 0"
-            } else null
-
-            val protVal = item.proteinPer100g.toDoubleOrNull()
-            val protErr = if (item.proteinPer100g.isBlank()) {
-                itemValid = false
-                "Protein required"
-            } else if ((protVal == null) || (protVal < 0.0)) {
-                itemValid = false
-                "Must be a valid number ≥ 0"
-            } else null
-
-            val amtVal = item.amountGrams.toDoubleOrNull()
-            val amtErr = if (item.amountGrams.isBlank()) {
-                itemValid = false
-                "Amount required"
-            } else if ((amtVal == null) || (amtVal <= 0.0)) {
-                itemValid = false
-                "Must be a valid amount > 0"
-            } else null
-
-            if (!itemValid) {
-                isValid = false
-            }
-
-            item.copy(
-                nameError = nameErr,
-                caloriesError = calErr,
-                proteinError = protErr,
-                amountError = amtErr,
+    AddRecipeScreen(
+        state = state,
+        onBack = onBack,
+        onTitleChange = viewModel::onTitleChange,
+        onPickPhoto = {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
             )
-        }
+        },
+        onIngredientChange = viewModel::onIngredientChange,
+        onAddIngredient = viewModel::addIngredient,
+        onRemoveIngredient = viewModel::removeIngredient,
+        onSave = { viewModel.save()?.let(onRecipeSaved) },
+    )
+}
 
-        ingredients = updatedIngredients
-
-        if (isValid) {
-            val recipe = Recipe(
-                title = title.trim(),
-                photoUri = selectedImageUri.toString(),
-                ingredients = updatedIngredients.map { item ->
-                    Ingredient(
-                        name = item.name.trim(),
-                        caloriesPer100g = item.caloriesPer100g.toDouble(),
-                        proteinPer100g = item.proteinPer100g.toDouble(),
-                        amountGrams = item.amountGrams.toDouble(),
-                    )
-                },
-            )
-            onRecipeSaved(recipe)
-        }
-    }
+/** Stateless: draws [state] and reports every user action through a callback. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddRecipeScreen(
+    state: AddRecipeUiState,
+    onBack: () -> Unit,
+    onTitleChange: (String) -> Unit,
+    onPickPhoto: () -> Unit,
+    onIngredientChange: (index: Int, item: IngredientItemState) -> Unit,
+    onAddIngredient: () -> Unit,
+    onRemoveIngredient: (index: Int) -> Unit,
+    onSave: () -> Unit,
+) {
 
     Scaffold(
         topBar = {
@@ -212,19 +128,14 @@ fun AddRecipeScreen(
             // Section 1: Recipe Title
             Column {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                        if ((titleError != null) && it.isNotBlank()) {
-                            titleError = null
-                        }
-                    },
+                    value = state.title,
+                    onValueChange = onTitleChange,
                     label = { Text("Recipe title") },
-                    isError = titleError != null,
+                    isError = state.titleError != null,
                     supportingText = {
-                        if (titleError != null) {
+                        if (state.titleError != null) {
                             Text(
-                                text = titleError!!,
+                                text = state.titleError,
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -243,20 +154,18 @@ fun AddRecipeScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                if (selectedImageUri != null) {
+                if (state.photoUri != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+                                onPickPhoto()
                             }
                     ) {
                         AsyncImage(
-                            model = selectedImageUri,
+                            model = state.photoUri,
                             contentDescription = "Selected photo preview",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
@@ -265,9 +174,7 @@ fun AddRecipeScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                            onPickPhoto()
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -282,9 +189,7 @@ fun AddRecipeScreen(
                 } else {
                     OutlinedButton(
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
+                            onPickPhoto()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -305,9 +210,9 @@ fun AddRecipeScreen(
                     }
                 }
 
-                if (imageError != null) {
+                if (state.imageError != null) {
                     Text(
-                        text = imageError!!,
+                        text = state.imageError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = 16.dp, top = 4.dp),
@@ -329,9 +234,9 @@ fun AddRecipeScreen(
                     )
                 }
 
-                if (ingredientsGeneralError != null) {
+                if (state.ingredientsGeneralError != null) {
                     Text(
-                        text = ingredientsGeneralError!!,
+                        text = state.ingredientsGeneralError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
@@ -340,30 +245,19 @@ fun AddRecipeScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                ingredients.forEachIndexed { index, ingredientItem ->
+                state.ingredients.forEachIndexed { index, ingredientItem ->
                     IngredientCard(
                         index = index,
                         item = ingredientItem,
-                        onItemChange = { updated ->
-                            ingredients = ingredients.toMutableList().apply {
-                                set(index, updated)
-                            }
-                        },
-                        onRemove = {
-                            ingredients = ingredients.toMutableList().apply {
-                                removeAt(index)
-                            }
-                        },
-                        canRemove = ingredients.size > 1,
+                        onItemChange = { updated -> onIngredientChange(index, updated) },
+                        onRemove = { onRemoveIngredient(index) },
+                        canRemove = state.canRemoveIngredient,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        ingredients += IngredientItemState()
-                        ingredientsGeneralError = null
-                    },
+                    onClick = onAddIngredient,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
@@ -378,7 +272,7 @@ fun AddRecipeScreen(
 
             // Section 4: Save Button
             Button(
-                onClick = { validateAndSave() },
+                onClick = onSave,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),

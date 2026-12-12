@@ -43,7 +43,7 @@ fun AppNavigation(
             )
         }
         composable<AddRecipe> {
-            AddRecipeScreen(
+            AddRecipeRoute(
                 onBack = { navController.popBackStack() },
                 onRecipeSaved = { newRecipe ->
                     recipeViewModel.addRecipe(newRecipe)
