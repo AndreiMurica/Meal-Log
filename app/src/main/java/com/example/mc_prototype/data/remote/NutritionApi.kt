@@ -17,6 +17,9 @@ interface NutritionApi {
     suspend fun searchFoods(
         @Query("query") query: String,
         @Query("pageSize") pageSize: Int = 1,
+        // Generic foods only, with lab values per 100 g. Branded products are skipped: a search
+        // for "egg" returned an egg product with 513 kcal/100 g.
+        @Query("dataType") dataType: String = "Foundation,SR Legacy",
         @Query("api_key") apiKey: String,
     ): FoodSearchResponseDto
 }
