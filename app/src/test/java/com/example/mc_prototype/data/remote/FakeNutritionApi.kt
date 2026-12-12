@@ -5,6 +5,7 @@ class FakeNutritionApi : NutritionApi {
     var result: Result<FoodSearchResponseDto> = Result.success(FoodSearchResponseDto())
     var lastQuery: String? = null
     var lastApiKey: String? = null
+    var lastPageSize: Int? = null
     var callCount = 0
 
     override suspend fun searchFoods(
@@ -16,6 +17,7 @@ class FakeNutritionApi : NutritionApi {
         callCount++
         lastQuery = query
         lastApiKey = apiKey
+        lastPageSize = pageSize
         return result.getOrThrow()
     }
 }

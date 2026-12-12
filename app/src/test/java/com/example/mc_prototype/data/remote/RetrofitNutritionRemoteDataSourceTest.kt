@@ -25,6 +25,31 @@ class RetrofitNutritionRemoteDataSourceTest {
     }
 
     @Test
+    fun `best match - picks the raw food over a processed one ranked first`() = runTest {
+        api.result = Result.success(
+            FoodSearchResponseDto(
+                foods = listOf(
+                    food("Tomato powder", kcal = 302.0, protein = 12.9),
+                    food("Tomatoes, red, ripe, raw", kcal = 18.0, protein = 0.88),
+                ),
+            ),
+        )
+
+        val result = dataSource.lookup("tomato")
+
+        assertEquals(NutrientsPer100g(caloriesPer100g = 18.0, proteinPer100g = 0.88), result)
+        assertEquals(10, api.lastPageSize)
+    }
+
+    @Test
+    fun `best match - without a raw match keeps the first result`() {
+        val foods = listOf(food("Rice crackers", 416.0, 10.0), food("Strawberries, frozen", 35.0, 0.4))
+
+        assertEquals("Rice crackers", pickBestMatch(foods, "rice")?.description)
+        assertEquals("Strawberries, frozen", pickBestMatch(foods.reversed(), "strawberries")?.description)
+    }
+
+    @Test
     fun `not found - an empty result list gives null`() = runTest {
         api.result = Result.success(FoodSearchResponseDto(foods = emptyList()))
 
@@ -59,4 +84,12 @@ class RetrofitNutritionRemoteDataSourceTest {
 
         assertNull(food.toNutrientsPer100g())
     }
+
+    private fun food(description: String, kcal: Double, protein: Double) = FoodDto(
+        description = description,
+        foodNutrients = listOf(
+            FoodNutrientDto("Energy", "208", kcal, "KCAL"),
+            FoodNutrientDto("Protein", "203", protein, "G"),
+        ),
+    )
 }

@@ -16,7 +16,8 @@ interface NutritionApi {
     @GET("v1/foods/search")
     suspend fun searchFoods(
         @Query("query") query: String,
-        @Query("pageSize") pageSize: Int = 1,
+        // Several results, so the data source can pick the best match instead of the first one.
+        @Query("pageSize") pageSize: Int = 10,
         // Generic foods only, with lab values per 100 g. Branded products are skipped: a search
         // for "egg" returned an egg product with 513 kcal/100 g.
         @Query("dataType") dataType: String = "Foundation,SR Legacy",

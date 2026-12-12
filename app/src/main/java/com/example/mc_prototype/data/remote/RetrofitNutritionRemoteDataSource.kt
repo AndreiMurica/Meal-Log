@@ -12,10 +12,24 @@ class RetrofitNutritionRemoteDataSource(
 ) : NutritionRemoteDataSource {
 
     override suspend fun lookup(name: String): NutrientsPer100g? {
-        val food = api.searchFoods(query = name, apiKey = apiKey).foods.firstOrNull()
-            ?: return null
-        return food.toNutrientsPer100g()
+        val foods = api.searchFoods(query = name, apiKey = apiKey).foods
+        return pickBestMatch(foods, name)?.toNutrientsPer100g()
     }
+}
+
+/**
+ * USDA ranks "Tomato powder" (302 kcal) above "Tomatoes, red, ripe, raw" (18 kcal), and a recipe
+ * ingredient is usually the raw food. USDA descriptions are comma-separated parts, so prefer a
+ * food whose first part starts with the query and where one part is exactly "raw".
+ * Otherwise keep USDA's first result.
+ */
+fun pickBestMatch(foods: List<FoodDto>, query: String): FoodDto? {
+    val rawMatch = foods.firstOrNull { food ->
+        val parts = food.description.split(",").map { it.trim() }
+        parts.first().startsWith(query.trim(), ignoreCase = true) &&
+            parts.any { it.equals("raw", ignoreCase = true) }
+    }
+    return rawMatch ?: foods.firstOrNull()
 }
 
 /**
