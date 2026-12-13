@@ -24,6 +24,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +42,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +97,10 @@ fun AddRecipeRoute(
         onLookUpNutrition = viewModel::lookUpNutrition,
         onRetryLookup = viewModel::retryLookup,
         onSave = { viewModel.save()?.let(onRecipeSaved) },
+        onConfirmSaveWithoutIncomplete = {
+            viewModel.confirmSaveWithoutIncompleteIngredients()?.let(onRecipeSaved)
+        },
+        onDismissIncompleteDialog = viewModel::dismissIncompleteIngredientsDialog,
     )
 }
 
@@ -107,7 +118,22 @@ fun AddRecipeScreen(
     onLookUpNutrition: (index: Int) -> Unit,
     onRetryLookup: () -> Unit,
     onSave: () -> Unit,
+    onConfirmSaveWithoutIncomplete: () -> Unit,
+    onDismissIncompleteDialog: () -> Unit,
 ) {
+    if (state.showIncompleteIngredientsDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissIncompleteDialog,
+            title = { Text("Incomplete ingredient") },
+            text = { Text("One or more ingredients are still empty. Save the recipe without them?") },
+            confirmButton = {
+                TextButton(onClick = onConfirmSaveWithoutIncomplete) { Text("Save anyway") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissIncompleteDialog) { Text("Go back") }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -315,6 +341,20 @@ fun IngredientCard(
     onLookUp: () -> Unit,
     onRetryLookup: () -> Unit,
 ) {
+    // Collapsed by default is wrong on first add (user is about to type into it), so this
+    // starts expanded. Keyed by item.id, not index, so it stays correct if a row above is
+    // removed. rememberSaveable so it survives rotation, like the rest of this screen's state.
+    var expanded by rememberSaveable(item.id) { mutableStateOf(true) }
+    val hasError = item.nameError != null || item.caloriesError != null ||
+        item.proteinError != null || item.amountError != null
+    // A row with an error (e.g. failed Save) always opens itself, collapsing it would hide the
+    // error the user needs to fix. This sets expanded = true rather than just reading it, so it
+    // stays open while the user is mid-fix, typing one character clears that field's error
+    // immediately, which would otherwise snap the row shut before they finished typing.
+    LaunchedEffect(hasError) {
+        if (hasError) expanded = true
+    }
+
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -323,25 +363,39 @@ fun IngredientCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Ingredient #${index + 1}",
+                    text = if (!expanded && item.name.isNotBlank()) {
+                        "Ingredient #${index + 1} (${item.name})"
+                    } else {
+                        "Ingredient #${index + 1}"
+                    },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                if (canRemove) {
-                    IconButton(onClick = onRemove) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Remove ingredient",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canRemove) {
+                        IconButton(onClick = onRemove) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Remove ingredient",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                    )
                 }
             }
+
+            if (!expanded) return@Column
 
             OutlinedTextField(
                 value = item.name,
