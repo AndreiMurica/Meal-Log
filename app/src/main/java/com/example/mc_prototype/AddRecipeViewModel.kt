@@ -50,6 +50,8 @@ data class AddRecipeUiState(
     val errorMessage: String? = null,
     /** Row of the current or last failed lookup. Stored by id, not index: rows can be removed meanwhile. */
     val lookupRowId: String? = null,
+    /** True while asking the user to confirm dropping untouched, totally empty ingredient rows. */
+    val showIncompleteIngredientsDialog: Boolean = false,
 ) {
     /** Derived from [ingredients], not stored, so it can never disagree with the list. */
     val canRemoveIngredient: Boolean get() = ingredients.size > 1
@@ -159,12 +161,40 @@ class AddRecipeViewModel(
             state.copy(ingredients = state.ingredients.map { if (it.id == rowId) transform(it) else it })
         }
 
+    private fun isBlankRow(item: IngredientItemState): Boolean =
+        item.name.isBlank() && item.caloriesPer100g.isBlank() &&
+            item.proteinPer100g.isBlank() && item.amountGrams.isBlank()
+
+    fun dismissIncompleteIngredientsDialog() = updateState {
+        it.copy(showIncompleteIngredientsDialog = false)
+    }
+
+    /** User confirmed dropping the empty rows: remove them, then save what's left. */
+    fun confirmSaveWithoutIncompleteIngredients(): Recipe? {
+        updateState { state ->
+            state.copy(
+                ingredients = state.ingredients.filterNot(::isBlankRow),
+                showIncompleteIngredientsDialog = false,
+            )
+        }
+        return save()
+    }
+
     /**
      * Validates the form. Shows the errors and returns null if something is wrong,
      * otherwise returns the finished [Recipe] for the caller to store.
      */
     fun save(): Recipe? {
         val state = _uiState.value
+
+        // A row added via "+" and never touched isn't a mistake to force-fix, offer to drop it
+        // instead of blocking with field errors, but only if at least one real row exists.
+        val blankRows = state.ingredients.filter(::isBlankRow)
+        if (blankRows.isNotEmpty() && blankRows.size < state.ingredients.size) {
+            updateState { it.copy(showIncompleteIngredientsDialog = true) }
+            return null
+        }
+
         var isValid = true
 
         // 1. Title validation
