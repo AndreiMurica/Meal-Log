@@ -15,7 +15,10 @@ import kotlinx.coroutines.launch
 // AndroidViewModel instead of plain ViewModel so the repository below can reach the Room
 // database, which needs a Context. Compose's viewModel() builds this automatically, no
 // factory needed, the same way it already does for every other ViewModel in the app.
-class RecipeViewModel(
+// @JvmOverloads: Android's default factory finds the ViewModel via reflection, looking for a
+// constructor that takes only (Application). Kotlin default parameters alone don't generate
+// that overload, without this annotation the app crashes on launch with NoSuchMethodException.
+class RecipeViewModel @JvmOverloads constructor(
     application: Application,
     private val repository: RecipeRepository = RecipeRepositoryImpl(
         context = application,
