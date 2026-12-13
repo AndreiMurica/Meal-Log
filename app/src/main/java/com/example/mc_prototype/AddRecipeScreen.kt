@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -44,9 +46,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.example.mc_prototype.data.remote.Network
 
 /**
  * Stateful entry point for the Add Recipe destination: gets the ViewModel, collects its state
@@ -56,7 +60,10 @@ import coil.compose.AsyncImage
 fun AddRecipeRoute(
     onBack: () -> Unit,
     onRecipeSaved: (Recipe) -> Unit,
-    viewModel: AddRecipeViewModel = viewModel(),
+    // The default factory can only pass a SavedStateHandle, so build the ViewModel ourselves.
+    viewModel: AddRecipeViewModel = viewModel {
+        AddRecipeViewModel(createSavedStateHandle(), Network.nutritionDataSource)
+    },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -80,6 +87,8 @@ fun AddRecipeRoute(
         onIngredientChange = viewModel::onIngredientChange,
         onAddIngredient = viewModel::addIngredient,
         onRemoveIngredient = viewModel::removeIngredient,
+        onLookUpNutrition = viewModel::lookUpNutrition,
+        onRetryLookup = viewModel::retryLookup,
         onSave = { viewModel.save()?.let(onRecipeSaved) },
     )
 }
@@ -95,6 +104,8 @@ fun AddRecipeScreen(
     onIngredientChange: (index: Int, item: IngredientItemState) -> Unit,
     onAddIngredient: () -> Unit,
     onRemoveIngredient: (index: Int) -> Unit,
+    onLookUpNutrition: (index: Int) -> Unit,
+    onRetryLookup: () -> Unit,
     onSave: () -> Unit,
 ) {
 
@@ -252,6 +263,11 @@ fun AddRecipeScreen(
                         onItemChange = { updated -> onIngredientChange(index, updated) },
                         onRemove = { onRemoveIngredient(index) },
                         canRemove = state.canRemoveIngredient,
+                        isLookingUp = state.isLookingUp(ingredientItem.id),
+                        lookupEnabled = !state.isLoading,
+                        lookupError = state.lookupErrorFor(ingredientItem.id),
+                        onLookUp = { onLookUpNutrition(index) },
+                        onRetryLookup = onRetryLookup,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -293,6 +309,11 @@ fun IngredientCard(
     onItemChange: (IngredientItemState) -> Unit,
     onRemove: () -> Unit,
     canRemove: Boolean,
+    isLookingUp: Boolean,
+    lookupEnabled: Boolean,
+    lookupError: String?,
+    onLookUp: () -> Unit,
+    onRetryLookup: () -> Unit,
 ) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -333,6 +354,36 @@ fun IngredientCard(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
+
+            if (isLookingUp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text("Looking up nutrition…")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onLookUp,
+                    enabled = lookupEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Look up kcal & protein (USDA)")
+                }
+            }
+
+            if (lookupError != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = lookupError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onRetryLookup, enabled = lookupEnabled) {
+                        Text("Retry")
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = item.caloriesPer100g,

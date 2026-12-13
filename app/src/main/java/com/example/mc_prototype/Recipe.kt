@@ -4,12 +4,21 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToLong
 
+/**
+ * Whether an ingredient's nutrition values are final. Agreed with the persistence/sync side:
+ * PENDING = waiting for the background lookup, SYNCED = values known (typed in or looked up),
+ * FAILED = lookup found no match, so retrying will not help.
+ */
+enum class SyncStatus { PENDING, SYNCED, FAILED }
+
 data class Ingredient(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val caloriesPer100g: Double,
     val proteinPer100g: Double,
     val amountGrams: Double,
+    /** Values typed in by the user are final, hence SYNCED by default. */
+    val syncStatus: SyncStatus = SyncStatus.SYNCED,
 )
 
 data class Recipe(
