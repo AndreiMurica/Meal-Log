@@ -9,12 +9,12 @@ import com.example.mc_prototype.data.local.RecipeDao
 import com.example.mc_prototype.data.local.RecipeEntity
 import com.example.mc_prototype.data.local.RecipeWithIngredients
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
+import com.example.mc_prototype.sync.SyncScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 class RecipeRepositoryImpl(
-    // Not used yet; Lab 7 uses it to trigger WorkManager after a save.
     private val context: Context,
     private val dao: RecipeDao,
     private val remote: NutritionRemoteDataSource,
@@ -33,7 +33,10 @@ class RecipeRepositoryImpl(
         dao.insertRecipe(RecipeEntity(id = recipeId, title = title, photoUri = photoUri))
         dao.insertIngredients(ingredients.map { it.toEntity(recipeId) })
 
-        // Lab 7 adds a call here to trigger a background sync for anything saved as PENDING.
+        // If anything just got saved as PENDING, kick off a sync attempt in the background.
+        // Harmless to call even when nothing is pending; WorkManager just finds no work to do.
+        SyncScheduler.enqueue(context)
+
         return recipeId
     }
 
