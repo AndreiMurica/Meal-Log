@@ -28,6 +28,10 @@ class NutritionSyncWorker(
         )
 
         val result = repository.syncPending()
+        if (result.syncedCount > 0) {
+            SyncNotifications.createChannel(applicationContext)
+            SyncNotifications.notifySyncComplete(applicationContext, result.syncedCount)
+        }
         return if (result.failedCount > 0) Result.retry() else Result.success()
     }
 }

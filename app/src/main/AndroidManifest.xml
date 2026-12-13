@@ -5,6 +5,11 @@
     <!-- Needed for the USDA nutrition lookup. Normal permission: granted at install, no prompt. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Dangerous permission on Android 13+ (API 33); must be requested from the UI at runtime.
+         Lets the sync worker post a "synced" notification. If denied, the notification silently
+         no-ops, the sync itself still runs either way. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
