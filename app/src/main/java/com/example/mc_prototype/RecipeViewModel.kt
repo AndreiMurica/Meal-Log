@@ -1,18 +1,28 @@
 package com.example.mc_prototype
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mc_prototype.data.local.AppDatabase
 import com.example.mc_prototype.data.remote.Network
-import com.example.mc_prototype.data.repository.InMemoryRecipeRepository
 import com.example.mc_prototype.data.repository.RecipeRepository
+import com.example.mc_prototype.data.repository.RecipeRepositoryImpl
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+// AndroidViewModel instead of plain ViewModel so the repository below can reach the Room
+// database, which needs a Context. Compose's viewModel() builds this automatically, no
+// factory needed, the same way it already does for every other ViewModel in the app.
 class RecipeViewModel(
-    private val repository: RecipeRepository = InMemoryRecipeRepository(Network.nutritionDataSource),
-) : ViewModel() {
+    application: Application,
+    private val repository: RecipeRepository = RecipeRepositoryImpl(
+        context = application,
+        dao = AppDatabase.getInstance(application).recipeDao(),
+        remote = Network.nutritionDataSource,
+    ),
+) : AndroidViewModel(application) {
 
     /** The repository is the source of truth; this only turns its Flow into state for the UI. */
     val recipes: StateFlow<List<Recipe>> = repository.observeRecipes()
