@@ -1,12 +1,14 @@
 package com.example.mc_prototype
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.mc_prototype.data.local.FakePhotoStorage
 import com.example.mc_prototype.data.remote.FakeNutritionApi
 import com.example.mc_prototype.data.remote.FoodSearchResponseDto
 import com.example.mc_prototype.data.remote.RetrofitNutritionRemoteDataSource
 import com.example.mc_prototype.data.remote.responseWith
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
-/** JVM tests for the nutrition lookup in the ViewModel: fake API, virtual time, no network. */
+/** JVM tests for the nutrition lookup and the photo copy in the ViewModel: fakes, virtual time, no network. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddRecipeViewModelTest {
 
@@ -24,11 +26,14 @@ class AddRecipeViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val api = FakeNutritionApi()
+    private val photoStorage = FakePhotoStorage()
 
-    private fun viewModelWithRow(name: String) =
-        AddRecipeViewModel(SavedStateHandle(), RetrofitNutritionRemoteDataSource(api, "test-key")).apply {
-            onIngredientChange(0, uiState.value.ingredients[0].copy(name = name))
-        }
+    private fun viewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()) =
+        AddRecipeViewModel(savedStateHandle, RetrofitNutritionRemoteDataSource(api, "test-key"), photoStorage)
+
+    private fun viewModelWithRow(name: String) = viewModel().apply {
+        onIngredientChange(0, uiState.value.ingredients[0].copy(name = name))
+    }
 
     @Test
     fun `success - shows loading, then fills kcal and protein of the row`() = runTest {
@@ -101,5 +106,46 @@ class AddRecipeViewModelTest {
 
         assertEquals(0, api.callCount)
         assertEquals("Enter a name to look it up", vm.uiState.value.ingredients[0].nameError)
+    }
+
+    @Test
+    fun `photo copied - the copy's URI is in the state and in the restored draft`() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val vm = viewModel(savedStateHandle)
+
+        vm.onPhotoPicked("picked")
+        advanceUntilIdle()
+
+        assertEquals("copy-of-picked", vm.uiState.value.photoUri)
+        assertNull(vm.uiState.value.imageError)
+        // A new ViewModel with the same handle is what we get after process death.
+        assertEquals("copy-of-picked", viewModel(savedStateHandle).uiState.value.photoUri)
+    }
+
+    @Test
+    fun `photo copy fails - shows an error and keeps the previous photo`() = runTest {
+        val vm = viewModel()
+        vm.onPhotoPicked("first")
+        advanceUntilIdle()
+
+        photoStorage.error = IOException("disk full")
+        vm.onPhotoPicked("second")
+        advanceUntilIdle()
+
+        assertEquals("Couldn't save the photo. Please pick it again.", vm.uiState.value.imageError)
+        assertEquals("copy-of-first", vm.uiState.value.photoUri)
+    }
+
+    @Test
+    fun `two quick picks - the last photo wins even if the first copy is slower`() = runTest {
+        photoStorage.delays["first"] = 1_000
+        val vm = viewModel()
+
+        vm.onPhotoPicked("first")
+        runCurrent() // the first copy has started
+        vm.onPhotoPicked("second")
+        advanceUntilIdle()
+
+        assertEquals("copy-of-second", vm.uiState.value.photoUri)
     }
 }

@@ -3,9 +3,11 @@ package com.example.mc_prototype
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mc_prototype.data.local.PhotoStorage
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,10 +76,14 @@ data class AddRecipeUiState(
 class AddRecipeViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val nutritionDataSource: NutritionRemoteDataSource,
+    private val photoStorage: PhotoStorage,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(restoreDraft())
     val uiState: StateFlow<AddRecipeUiState> = _uiState.asStateFlow()
+
+    /** The latest photo copy, kept so that a newer pick can cancel it. */
+    private var photoCopyJob: Job? = null
 
     fun onTitleChange(title: String) = updateState {
         it.copy(
@@ -86,9 +92,20 @@ class AddRecipeViewModel @Inject constructor(
         )
     }
 
-    /** Receives the picked photo as a plain String, so the ViewModel never sees an Android Uri. */
-    fun onPhotoPicked(photoUri: String) = updateState {
-        it.copy(photoUri = photoUri, imageError = null)
+    /**
+     * Copies the picked photo into the app and keeps the URI of the copy.
+     * Receives a plain String, so the ViewModel never sees an Android Uri.
+     */
+    fun onPhotoPicked(pickedUri: String) {
+        photoCopyJob?.cancel() // the last picked photo wins
+        photoCopyJob = viewModelScope.launch {
+            try {
+                val copyUri = photoStorage.copyToAppStorage(pickedUri)
+                updateState { it.copy(photoUri = copyUri, imageError = null) }
+            } catch (e: IOException) {
+                updateState { it.copy(imageError = "Couldn't save the photo. Please pick it again.") }
+            }
+        }
     }
 
     fun onIngredientChange(index: Int, item: IngredientItemState) = updateState {
