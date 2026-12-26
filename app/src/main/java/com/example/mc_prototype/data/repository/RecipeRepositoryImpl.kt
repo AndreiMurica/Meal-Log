@@ -10,12 +10,14 @@ import com.example.mc_prototype.data.local.RecipeEntity
 import com.example.mc_prototype.data.local.RecipeWithIngredients
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
 import com.example.mc_prototype.sync.SyncScheduler
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
+import javax.inject.Inject
 
-class RecipeRepositoryImpl(
-    private val context: Context,
+class RecipeRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val dao: RecipeDao,
     private val remote: NutritionRemoteDataSource,
 ) : RecipeRepository {
