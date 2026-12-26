@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /*
  * NETWORK models: only the fields of the USDA `foods/search` response that we read.
- * Everything else in the JSON is skipped (`ignoreUnknownKeys = true` in [Network]).
+ * Everything else in the JSON is skipped (`ignoreUnknownKeys = true` in AppModule).
  * Field names checked against a live response, Dec 2026. The official OpenAPI file
  * (last modified 2020) still calls them number/name/amount, which is outdated.
  * Defaults make a missing field harmless instead of a parse error.

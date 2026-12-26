@@ -1,6 +1,7 @@
 package com.example.mc_prototype.di
 
 import android.content.Context
+import androidx.room.Room
 import com.example.mc_prototype.BuildConfig
 import com.example.mc_prototype.data.local.AppDatabase
 import com.example.mc_prototype.data.local.RecipeDao
@@ -28,11 +29,11 @@ private const val BASE_URL = "https://api.nal.usda.gov/fdc/"
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    /** Reuses getInstance() because the worker still calls it: two databases on one file would be a bug. */
+    /** Singleton: expensive to open, and a second instance would not see changes made by the first. */
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
-        AppDatabase.getInstance(context)
+        Room.databaseBuilder(context, AppDatabase::class.java, "meal_log.db").build()
 
     /** Not a singleton: Room already caches the DAO inside the database. */
     @Provides
