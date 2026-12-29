@@ -39,7 +39,10 @@ data class IngredientItemState(
     @Transient val caloriesError: String? = null,
     @Transient val proteinError: String? = null,
     @Transient val amountError: String? = null,
-)
+) {
+    /** Both values left empty: allowed, the background sync looks them up after saving. */
+    val needsLookup: Boolean get() = caloriesPer100g.isBlank() && proteinPer100g.isBlank()
+}
 
 /** Everything the Add Recipe screen draws. Immutable: every change makes a new copy. */
 data class AddRecipeUiState(
@@ -244,7 +247,9 @@ class AddRecipeViewModel @Inject constructor(
             } else null
 
             val calVal = item.caloriesPer100g.toDoubleOrNull()
-            val calErr = if (item.caloriesPer100g.isBlank()) {
+            val calErr = if (item.needsLookup) {
+                null
+            } else if (item.caloriesPer100g.isBlank()) {
                 itemValid = false
                 "Calories required"
             } else if ((calVal == null) || (calVal < 0.0)) {
@@ -253,7 +258,9 @@ class AddRecipeViewModel @Inject constructor(
             } else null
 
             val protVal = item.proteinPer100g.toDoubleOrNull()
-            val protErr = if (item.proteinPer100g.isBlank()) {
+            val protErr = if (item.needsLookup) {
+                null
+            } else if (item.proteinPer100g.isBlank()) {
                 itemValid = false
                 "Protein required"
             } else if ((protVal == null) || (protVal < 0.0)) {
@@ -299,9 +306,11 @@ class AddRecipeViewModel @Inject constructor(
             ingredients = updatedIngredients.map { item ->
                 Ingredient(
                     name = item.name.trim(),
-                    caloriesPer100g = item.caloriesPer100g.toDouble(),
-                    proteinPer100g = item.proteinPer100g.toDouble(),
+                    // 0.0 is only a placeholder while PENDING: the repository stores null instead.
+                    caloriesPer100g = if (item.needsLookup) 0.0 else item.caloriesPer100g.toDouble(),
+                    proteinPer100g = if (item.needsLookup) 0.0 else item.proteinPer100g.toDouble(),
                     amountGrams = item.amountGrams.toDouble(),
+                    syncStatus = if (item.needsLookup) SyncStatus.PENDING else SyncStatus.SYNCED,
                 )
             },
         )

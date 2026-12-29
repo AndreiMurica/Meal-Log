@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.mc_prototype.sync.SyncScheduler
 import com.example.mc_prototype.ui.theme.MCPrototypeTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -26,6 +27,8 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Pick up ingredients left PENDING by an earlier sync; null = a new start, not a rotation.
+        if (savedInstanceState == null) SyncScheduler.enqueue(this)
         enableEdgeToEdge()
         setContent {
             MCPrototypeTheme {

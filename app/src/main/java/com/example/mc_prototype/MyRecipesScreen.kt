@@ -96,6 +96,8 @@ fun MyRecipesScreen(
 @Composable
 fun RecipeCard(recipe: Recipe) {
     val nutrition = calculateRecipeNutrition(recipe.ingredients)
+    val isPending = recipe.ingredients.any { it.syncStatus == SyncStatus.PENDING }
+    val failedNames = recipe.ingredients.filter { it.syncStatus == SyncStatus.FAILED }.map { it.name }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -125,26 +127,45 @@ fun RecipeCard(recipe: Recipe) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = formatCalories(nutrition.caloriesPer100g),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (isPending) {
+                Text(
+                    text = "Waiting for nutrition data",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-            Text(
-                text = formatProtein(nutrition.proteinPer100g),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (failedNames.isNotEmpty()) {
+                Text(
+                    text = "No nutrition data found for: ${failedNames.joinToString()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            // Totals only when every value is known: a missing one would count as 0.
+            if (!isPending && failedNames.isEmpty()) {
+                Text(
+                    text = formatCalories(nutrition.caloriesPer100g),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
 
-            Text(
-                text = "Estimated from entered ingredients",
-                style = MaterialTheme.typography.labelSmall,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.outline,
-            )
+                Text(
+                    text = formatProtein(nutrition.proteinPer100g),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Estimated from entered ingredients",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
         }
     }
 }

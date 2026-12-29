@@ -1,10 +1,14 @@
 package com.example.mc_prototype.data.remote
 
+import retrofit2.HttpException
+
 /**
  * [NutritionRemoteDataSource] backed by USDA FoodData Central through [NutritionApi].
  *
- * Takes the API as a constructor parameter so tests can pass a fake. It does NOT catch errors:
- * network and HTTP failures reach the caller, and `null` means only "no usable match".
+ * Takes the API as a constructor parameter so tests can pass a fake.
+ *
+ * HTTP 400 means USDA rejects the name itself (e.g. "1/2 onion"), so a retry cannot help and it
+ * counts as "no usable match": `null`. Network failures and all other HTTP errors reach the caller.
  */
 class RetrofitNutritionRemoteDataSource(
     private val api: NutritionApi,
@@ -12,8 +16,13 @@ class RetrofitNutritionRemoteDataSource(
 ) : NutritionRemoteDataSource {
 
     override suspend fun lookup(name: String): NutrientsPer100g? {
-        val foods = api.searchFoods(query = name, apiKey = apiKey).foods
-        return pickBestMatch(foods, name)?.toNutrientsPer100g()
+        try {
+            val foods = api.searchFoods(query = name, apiKey = apiKey).foods
+            return pickBestMatch(foods, name)?.toNutrientsPer100g()
+        } catch (e: HttpException) {
+            if (e.code() == 400) return null
+            throw e
+        }
     }
 }
 

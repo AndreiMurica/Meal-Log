@@ -7,6 +7,7 @@ import com.example.mc_prototype.data.remote.FoodSearchResponseDto
 import com.example.mc_prototype.data.remote.RetrofitNutritionRemoteDataSource
 import com.example.mc_prototype.data.remote.responseWith
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -18,7 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
-/** JVM tests for the nutrition lookup and the photo copy in the ViewModel: fakes, virtual time, no network. */
+/** JVM tests for the ViewModel (nutrition lookup, photo copy, save): fakes, virtual time, no network. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddRecipeViewModelTest {
 
@@ -147,5 +148,42 @@ class AddRecipeViewModelTest {
         advanceUntilIdle()
 
         assertEquals("copy-of-second", vm.uiState.value.photoUri)
+    }
+
+    /** A form that is valid except for what the test puts in calories and protein. */
+    private fun TestScope.viewModelReadyToSave(calories: String, protein: String) = viewModel().apply {
+        onTitleChange("Salad")
+        onPhotoPicked("picked")
+        advanceUntilIdle()
+        val row = uiState.value.ingredients[0]
+        onIngredientChange(
+            0,
+            row.copy(name = "tomato", caloriesPer100g = calories, proteinPer100g = protein, amountGrams = "150"),
+        )
+    }
+
+    @Test
+    fun `save with both values blank - the ingredient is PENDING`() = runTest {
+        val recipe = viewModelReadyToSave(calories = "", protein = "").save()
+
+        assertEquals(SyncStatus.PENDING, recipe!!.ingredients.single().syncStatus)
+    }
+
+    @Test
+    fun `save with one value blank - not saved, error only on the blank one`() = runTest {
+        val vm = viewModelReadyToSave(calories = "18", protein = "")
+
+        assertNull(vm.save())
+        assertNull(vm.uiState.value.ingredients[0].caloriesError)
+        assertEquals("Protein required", vm.uiState.value.ingredients[0].proteinError)
+    }
+
+    @Test
+    fun `save with both values typed - the ingredient is SYNCED with those values`() = runTest {
+        val ingredient = viewModelReadyToSave(calories = "18", protein = "0.9").save()!!.ingredients.single()
+
+        assertEquals(SyncStatus.SYNCED, ingredient.syncStatus)
+        assertEquals(18.0, ingredient.caloriesPer100g, 0.0)
+        assertEquals(0.9, ingredient.proteinPer100g, 0.0)
     }
 }

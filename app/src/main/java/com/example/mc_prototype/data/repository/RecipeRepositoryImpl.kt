@@ -11,6 +11,7 @@ import com.example.mc_prototype.data.local.RecipeWithIngredients
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
 import com.example.mc_prototype.sync.SyncScheduler
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -47,7 +48,14 @@ class RecipeRepositoryImpl @Inject constructor(
         var failed = 0
 
         for (entity in dao.getPendingIngredients()) {
-            val lookup = remote.lookup(entity.name)
+            val lookup = try {
+                remote.lookup(entity.name)
+            } catch (e: CancellationException) {
+                throw e // WorkManager stopped the job: not an error
+            } catch (e: Exception) {
+                // No network or a server error: the ingredient stays PENDING for the next try.
+                return SyncResult(syncedCount = synced, failedCount = failed, shouldRetry = true)
+            }
             val updated = if (lookup != null) {
                 entity.copy(
                     caloriesPer100g = lookup.caloriesPer100g,
@@ -61,7 +69,7 @@ class RecipeRepositoryImpl @Inject constructor(
             if (lookup != null) synced++ else failed++
         }
 
-        return SyncResult(syncedCount = synced, failedCount = failed)
+        return SyncResult(syncedCount = synced, failedCount = failed, shouldRetry = false)
     }
 }
 
@@ -81,7 +89,7 @@ private fun IngredientEntity.toDomain(): Ingredient {
     return Ingredient(
         id = id,
         name = name,
-        // Still pending means we don't have real values yet; show 0 rather than crash.
+        // null = PENDING or FAILED: there are no real values. The UI checks syncStatus and hides the 0.
         caloriesPer100g = caloriesPer100g ?: 0.0,
         proteinPer100g = proteinPer100g ?: 0.0,
         amountGrams = amountGrams,
@@ -90,12 +98,14 @@ private fun IngredientEntity.toDomain(): Ingredient {
 }
 
 private fun Ingredient.toEntity(recipeId: String): IngredientEntity {
+    val isPending = syncStatus == SyncStatus.PENDING
     return IngredientEntity(
         id = id,
         recipeId = recipeId,
         name = name,
-        caloriesPer100g = caloriesPer100g,
-        proteinPer100g = proteinPer100g,
+        // null = not known yet, so it can't be confused with a real 0.
+        caloriesPer100g = if (isPending) null else caloriesPer100g,
+        proteinPer100g = if (isPending) null else proteinPer100g,
         amountGrams = amountGrams,
         syncStatus = syncStatus.name,
     )

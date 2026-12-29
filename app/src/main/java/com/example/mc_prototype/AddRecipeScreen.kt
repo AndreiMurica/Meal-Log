@@ -434,6 +434,12 @@ fun IngredientCard(
                 }
             }
 
+            Text(
+                text = "You can leave calories and protein empty: they are looked up automatically after saving.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             OutlinedTextField(
                 value = item.caloriesPer100g,
                 onValueChange = {

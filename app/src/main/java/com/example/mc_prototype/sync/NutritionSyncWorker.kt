@@ -26,6 +26,14 @@ class NutritionSyncWorker @AssistedInject constructor(
             SyncNotifications.createChannel(applicationContext)
             SyncNotifications.notifySyncComplete(applicationContext, result.syncedCount)
         }
-        return if (result.failedCount > 0) Result.retry() else Result.success()
+        return when {
+            !result.shouldRetry -> Result.success() // FAILED ingredients too: a retry can't fix them
+            runAttemptCount < MAX_RETRIES -> Result.retry() // WorkManager waits longer each time
+            else -> Result.failure()
+        }
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 5
     }
 }

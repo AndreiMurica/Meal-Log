@@ -4,6 +4,7 @@ import com.example.mc_prototype.Ingredient
 import com.example.mc_prototype.Recipe
 import com.example.mc_prototype.SyncStatus
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,9 +37,13 @@ class InMemoryRecipeRepository(
         var failed = 0
         val pending = recipes.value.flatMap { it.ingredients }.filter { it.syncStatus == SyncStatus.PENDING }
         for (ingredient in pending) {
-            // Not caught on purpose: an IOException stops the sync and goes to the caller.
-            // Ingredients already updated stay updated.
-            val nutrients = remote.lookup(ingredient.name)
+            val nutrients = try {
+                remote.lookup(ingredient.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return SyncResult(syncedCount = synced, failedCount = failed, shouldRetry = true)
+            }
             val updated = if (nutrients == null) {
                 failed++
                 ingredient.copy(syncStatus = SyncStatus.FAILED)
@@ -52,7 +57,7 @@ class InMemoryRecipeRepository(
             }
             replaceIngredient(updated)
         }
-        return SyncResult(syncedCount = synced, failedCount = failed)
+        return SyncResult(syncedCount = synced, failedCount = failed, shouldRetry = false)
     }
 
     private fun replaceIngredient(updated: Ingredient) = recipes.update { list ->

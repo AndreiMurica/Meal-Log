@@ -1,10 +1,13 @@
 package com.example.mc_prototype.data.remote
 
 import kotlinx.coroutines.test.runTest
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 /** JVM tests for the data source and the DTO -> domain mapping, using the fake API. */
@@ -63,6 +66,22 @@ class RetrofitNutritionRemoteDataSourceTest {
         val error = runCatching { dataSource.lookup("tomato") }.exceptionOrNull()
 
         assertTrue(error is IOException)
+    }
+
+    @Test
+    fun `HTTP 400 - a name USDA rejects gives null`() = runTest {
+        api.result = Result.failure(HttpException(Response.error<Any>(400, "".toResponseBody())))
+
+        assertNull(dataSource.lookup("1/2 onion"))
+    }
+
+    @Test
+    fun `HTTP 500 - the error reaches the caller`() = runTest {
+        api.result = Result.failure(HttpException(Response.error<Any>(500, "".toResponseBody())))
+
+        val error = runCatching { dataSource.lookup("tomato") }.exceptionOrNull()
+
+        assertTrue(error is HttpException)
     }
 
     @Test
