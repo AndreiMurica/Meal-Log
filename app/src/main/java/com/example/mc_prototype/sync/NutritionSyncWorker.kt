@@ -1,32 +1,26 @@
 package com.example.mc_prototype.sync
 
 import android.content.Context
+import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.example.mc_prototype.data.local.AppDatabase
-import com.example.mc_prototype.data.remote.Network
-import com.example.mc_prototype.data.repository.RecipeRepositoryImpl
+import com.example.mc_prototype.data.repository.RecipeRepository
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
 
 // Runs in the background (scheduled by SyncScheduler), looks up nutrition for every
 // pending ingredient, and writes the result back to the database.
 //
-// It builds its own repository by hand instead of having it passed in, because without
-// a DI framework (that's Lab 8) WorkManager can only construct a Worker itself, using just
-// (context, params). Once Hilt is added, this becomes a one-line @HiltWorker instead.
-class NutritionSyncWorker(
-    context: Context,
-    params: WorkerParameters,
+// Assisted injection: WorkManager supplies the @Assisted values, because they exist only when a
+// job runs, and Hilt supplies the repository. MealLogApp connects the two.
+@HiltWorker
+class NutritionSyncWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val repository: RecipeRepository,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val dao = AppDatabase.getInstance(applicationContext).recipeDao()
-
-        val repository = RecipeRepositoryImpl(
-            context = applicationContext,
-            dao = dao,
-            remote = Network.nutritionDataSource,
-        )
-
         val result = repository.syncPending()
         if (result.syncedCount > 0) {
             SyncNotifications.createChannel(applicationContext)

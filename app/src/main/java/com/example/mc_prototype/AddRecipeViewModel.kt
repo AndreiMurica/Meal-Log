@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
+import javax.inject.Inject
 
 /**
  * One ingredient row of the form, exactly as typed (numbers are still text).
@@ -68,7 +70,8 @@ data class AddRecipeUiState(
  * The ViewModel object itself already survives rotation; the handle is what makes the draft
  * also survive process death, because Android saves it in the activity's saved state.
  */
-class AddRecipeViewModel(
+@HiltViewModel
+class AddRecipeViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     private val nutritionDataSource: NutritionRemoteDataSource,
 ) : ViewModel() {

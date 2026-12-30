@@ -53,11 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.createSavedStateHandle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.example.mc_prototype.data.remote.Network
 
 /**
  * Stateful entry point for the Add Recipe destination: gets the ViewModel, collects its state
@@ -67,10 +65,7 @@ import com.example.mc_prototype.data.remote.Network
 fun AddRecipeRoute(
     onBack: () -> Unit,
     onRecipeSaved: (Recipe) -> Unit,
-    // The default factory can only pass a SavedStateHandle, so build the ViewModel ourselves.
-    viewModel: AddRecipeViewModel = viewModel {
-        AddRecipeViewModel(createSavedStateHandle(), Network.nutritionDataSource)
-    },
+    viewModel: AddRecipeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
