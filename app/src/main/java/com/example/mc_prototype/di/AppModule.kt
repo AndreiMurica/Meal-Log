@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.example.mc_prototype.BuildConfig
 import com.example.mc_prototype.data.local.AppDatabase
+import com.example.mc_prototype.data.local.FilePhotoStorage
+import com.example.mc_prototype.data.local.PhotoStorage
 import com.example.mc_prototype.data.local.RecipeDao
 import com.example.mc_prototype.data.remote.NutritionApi
 import com.example.mc_prototype.data.remote.NutritionRemoteDataSource
@@ -68,4 +70,8 @@ interface RepositoryModule {
     /** Not a singleton: the repository keeps no state, the data lives in the database. */
     @Binds
     fun bindRecipeRepository(impl: RecipeRepositoryImpl): RecipeRepository
+
+    /** Not a singleton: it keeps no state, the photos are files. */
+    @Binds
+    fun bindPhotoStorage(impl: FilePhotoStorage): PhotoStorage
 }
